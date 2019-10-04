@@ -1,14 +1,17 @@
+/**
+ * Styles.
+ */
+import './styles/style.scss';
+import './styles/editor.scss';
 
 /**
  * Internal dependencies
  */
-import './styles/style.scss';
-import './styles/editor.scss';
-import metadata from './block.json';
 import edit from './edit';
-import icons from './../../utils/icons';
-import transforms from './transforms';
+import icon from './icon';
+import metadata from './block.json';
 import save from './save';
+import transforms from './transforms';
 
 /**
  * WordPress dependencies
@@ -18,24 +21,24 @@ const { __ } = wp.i18n;
 /**
  * Block constants
  */
-const { attributes, name } = metadata;
-
-const icon = icons.author;
+const { name, category, attributes } = metadata;
 
 const settings = {
 	title: __( 'Author' ),
-
-	description: __( 'Add an author biography.' ),
-
-	keywords: [ __( 'biography' ), __( 'profile' ), __( 'coblocks' ) ],
-
+	description: __( 'Add an author biography to build credibility and authority.' ),
+	icon,
+	keywords: [ __( 'biography' ), __( 'profile' ), 'coblocks' ],
+	example: {
+		attributes: {
+			name: 'Jane Doe',
+			biography: __( 'Born to express, not to impress. A maker making the world I want.' ),
+			imgUrl: '/wp-content/plugins/coblocks/dist/images/examples/author.jpg',
+		},
+	},
 	attributes,
-
 	transforms,
-
 	edit,
-
 	save,
 };
 
-export { name, icon, settings };
+export { name, category, metadata, settings };
