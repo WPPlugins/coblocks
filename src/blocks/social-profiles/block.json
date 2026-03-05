@@ -1,6 +1,6 @@
 {
 	"name": "coblocks/social-profiles",
-	"category": "common",
+	"category": "widgets",
 	"attributes": {
 		"align": {
 			"type": "string",
@@ -12,6 +12,10 @@
 		"hasColors": {
 			"type": "boolean",
 			"default": true
+		},
+		"opensInNewTab": {
+			"type": "boolean",
+			"default": false
 		},
 		"borderRadius": {
 			"type": "number",
@@ -62,6 +66,10 @@
 			"type": "string",
 			"default": ""
 		},
+		"tiktok": {
+			"type": "string",
+			"default": ""
+		},
 		"pinterest": {
 			"type": "string",
 			"default": ""
@@ -82,5 +90,10 @@
 			"type": "string",
 			"default": ""
 		}
-	}
+	},
+	"title": "Social Profiles",
+	"textdomain": "coblocks",
+	"description": "Grow your audience with links to social media profiles.",
+	"editorScript": ["coblocks-10"],
+	"render": "index.php"
 }

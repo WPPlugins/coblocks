@@ -22,6 +22,16 @@
 		},
 		"customTextColor": {
 			"type": "string"
+		},
+		"showCarousel": {
+			"type": "boolean",
+			"default": true
 		}
-	}
+	},
+	"title": "Events",
+	"textdomain": "coblocks",
+	"description": "Add a list of events or display events from a public calendar.",
+	"editorScript": ["coblocks-2"],
+	"viewScript": ["coblocks-tiny-swiper","coblocks-events"],
+	"render": "index.php"
 }

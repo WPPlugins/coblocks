@@ -47,8 +47,20 @@ class CoBlocks_Form {
 	 * @var string
 	 */
 	public function default_subject() {
-		// translators: placeholder for email shortcode.
-		return sprintf( __( 'Form submission from [%1$s]', 'coblocks' ), 'email' );
+		// translators: placeholder for 'email' string.
+		return sprintf( __( 'Form submission from [%1$s]', 'coblocks' ), __( 'email', 'coblocks' ) );
+	}
+
+	/**
+	 * Default success text
+	 *
+	 * @var string
+	 */
+	public function default_success_text() {
+		/**
+		 * Filter the sent notice above the success message.
+		 */
+		return (string) apply_filters( 'coblocks_form_sent_notice', __( 'Your message was sent:', 'coblocks' ) );
 	}
 
 	/**
@@ -57,8 +69,6 @@ class CoBlocks_Form {
 	public function __construct() {
 
 		add_action( 'init', array( $this, 'register_settings' ) );
-		add_action( 'init', array( $this, 'register_form_blocks' ) );
-
 		add_action( 'wp_enqueue_scripts', array( $this, 'form_recaptcha_assets' ) );
 
 	}
@@ -107,7 +117,7 @@ class CoBlocks_Form {
 			wp_enqueue_script(
 				'google-recaptcha',
 				'https://www.google.com/recaptcha/api.js?render=' . esc_attr( $recaptcha_site_key ),
-				array( 'jquery' ),
+				array(),
 				'3.0.0',
 				true
 			);
@@ -115,7 +125,7 @@ class CoBlocks_Form {
 			wp_enqueue_script(
 				'coblocks-google-recaptcha',
 				CoBlocks()->asset_source( 'js' ) . 'coblocks-google-recaptcha.js',
-				array( 'jquery', 'google-recaptcha' ),
+				array( 'google-recaptcha' ),
 				COBLOCKS_VERSION,
 				true
 			);
@@ -133,52 +143,6 @@ class CoBlocks_Form {
 	}
 
 	/**
-	 * Register the form blocks.
-	 */
-	public function register_form_blocks() {
-
-		register_block_type(
-			'coblocks/form',
-			array(
-				'render_callback' => array( $this, 'render_form' ),
-			)
-		);
-
-		$form_blocks = array(
-			'name',
-			'email',
-			'textarea',
-			'text',
-			'date',
-			'phone',
-			'radio',
-			'select',
-			'submit-button',
-			'checkbox',
-			'website',
-			'hidden',
-		);
-
-		foreach ( $form_blocks as $form_block ) {
-
-			register_block_type(
-				"coblocks/field-${form_block}",
-				array(
-					'parent'          => array( 'coblocks/form' ),
-					'render_callback' => array( $this, sprintf( 'render_field_%s', str_replace( '-', '_', $form_block ) ) ),
-				)
-			);
-
-		}
-
-		/**
-		 * Fires when the coblocks/form block and sub-blocks are registered
-		 */
-		do_action( 'coblocks_register_form_blocks' );
-
-	}
-
-	/**
 	 * Render the form
 	 *
 	 * @param array $atts    Block attributes.
@@ -186,40 +150,43 @@ class CoBlocks_Form {
 	 *
 	 * @return mixed Form markup or success message when form submits successfully.
 	 */
-	public function render_form( $atts, $content ) {
+	public function coblocks_render_coblocks_form_block( $atts, $content ) {
 
 		$this->form_hash = sha1( $content );
-		$submitted_hash  = filter_input( INPUT_POST, 'form-hash', FILTER_SANITIZE_STRING );
+		$submitted_hash  = filter_input( INPUT_POST, 'form-hash' );
 
 		ob_start();
-
 		?>
 
 		<div class="coblocks-form" id="<?php echo esc_attr( $this->form_hash ); ?>">
 
 			<?php
-
-			if ( $submitted_hash === $this->form_hash ) {
+			if ( $submitted_hash && htmlspecialchars( $submitted_hash ) === $this->form_hash ) {
 
 				$submit_form = $this->process_form_submission( $atts );
 
 				if ( $submit_form ) {
 
-					$this->success_message();
+					$this->success_message( $atts );
 
 					print( '</div>' );
 
 					return ob_get_clean();
-
 				}
 			}
-
 			?>
 
 			<form action="<?php echo esc_url( sprintf( '%1$s#%2$s', set_url_scheme( get_the_permalink() ), $this->form_hash ) ); ?>" method="post">
-				<?php echo do_blocks( $content ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-				<input class="coblocks-field verify" type="email" name="coblocks-verify-email" autocomplete="off" placeholder="<?php esc_attr_e( 'Email', 'coblocks' ); ?>" tabindex="-1">
+				<?php echo do_blocks( $content ); ?>
+				<input class="coblocks-field verify" aria-label="<?php esc_attr_e( 'Enter your email address to verify', 'coblocks' ); ?>" type="email" name="coblocks-verify-email" autocomplete="off" placeholder="<?php esc_attr_e( 'Email', 'coblocks' ); ?>" tabindex="-1">
 				<input type="hidden" name="form-hash" value="<?php echo esc_attr( $this->form_hash ); ?>">
+
+				<?php
+				// Output a submit button if it's not found in the block content.
+				if ( false === strpos( $content, 'coblocks-form__submit' ) ) :
+					echo $this->coblocks_render_coblocks_field_submit_button_block( $atts );
+				endif;
+				?>
 			</form>
 
 		</div>
@@ -227,7 +194,6 @@ class CoBlocks_Form {
 		<?php
 
 		return ob_get_clean();
-
 	}
 
 	/**
@@ -237,7 +203,7 @@ class CoBlocks_Form {
 	 *
 	 * @return mixed Markup for the name field.
 	 */
-	public function render_field_name( $atts ) {
+	public function coblocks_render_coblocks_field_name_block( $atts ) {
 
 		static $name_count = 1;
 
@@ -258,17 +224,20 @@ class CoBlocks_Form {
 
 		if ( $has_last_name ) {
 
-			?>
+			$style   = implode( ' ', (array) apply_filters( 'coblocks_render_label_color_wrapper_styles', array(), $atts ) );
+			$styles  = empty( $style ) ? '' : " style='$style'";
+			$classes = implode( ' ', (array) apply_filters( 'coblocks_render_label_color_wrapper_class', array( 'coblocks-form__subtext' ), $atts ) );
 
+			?>
 			<div class="coblocks-form__inline-fields">
 				<div class="coblocks-form__inline-field">
-					<input type="text" id="<?php echo esc_attr( $label_slug ); ?>-firstname" name="field-<?php echo esc_attr( $label_slug ); ?>[value][first-name]" class="coblocks-field coblocks-field--name first" <?php echo esc_attr( $required_attr ); ?> />
-					<small class="coblocks-form__subtext"><?php echo esc_html( $label_first_name ); ?></small>
+					<input type="text" id="<?php echo esc_attr( $label_slug ); ?>-firstname" aria-label="<?php esc_attr_e( 'Plus One First Name', 'coblocks' ); ?>" name="field-<?php echo esc_attr( $label_slug ); ?>[value][first-name]" class="coblocks-field coblocks-field--name first" <?php echo esc_attr( $required_attr ); ?> />
+					<small class="<?php echo esc_attr( $classes ); ?>"<?php echo wp_kses_post( $styles ); ?>><?php echo esc_html( $label_first_name ); ?></small>
 				</div>
 
 				<div class="coblocks-form__inline-field">
-					<input type="text" id="<?php echo esc_attr( $label_slug ); ?>-lastname" name="field-<?php echo esc_attr( $label_slug ); ?>[value][last-name]" class="coblocks-field coblocks-field--name last" <?php echo esc_attr( $required_attr ); ?> />
-					<small class="coblocks-form__subtext"><?php echo esc_html( $label_last_name ); ?></small>
+					<input type="text" id="<?php echo esc_attr( $label_slug ); ?>-lastname" aria-label="<?php esc_attr_e( 'Plus One Last Name', 'coblocks' ); ?>" name="field-<?php echo esc_attr( $label_slug ); ?>[value][last-name]" class="coblocks-field coblocks-field--name last" <?php echo esc_attr( $required_attr ); ?> />
+					<small class="<?php echo esc_attr( $classes ); ?>"<?php echo wp_kses_post( $styles ); ?>><?php echo esc_html( $label_last_name ); ?></small>
 				</div>
 			</div>
 
@@ -299,7 +268,7 @@ class CoBlocks_Form {
 	 *
 	 * @return mixed Markup for the email field.
 	 */
-	public function render_field_email( $atts ) {
+	public function coblocks_render_coblocks_field_email_block( $atts ) {
 
 		$label         = isset( $atts['label'] ) ? $atts['label'] : __( 'Email', 'coblocks' );
 		$label_slug    = sanitize_title( $label );
@@ -312,7 +281,7 @@ class CoBlocks_Form {
 		?>
 
 		<input type="hidden" id="email-field-id" name="email-field-id" class="coblocks-email-field-id" value="field-<?php echo esc_attr( $label_slug ); ?>" />
-		<input type="email" id="<?php echo esc_attr( $label_slug ); ?>" name="field-<?php echo esc_attr( $label_slug ); ?>[value]" class="coblocks-field coblocks-field--email" <?php echo esc_attr( $required_attr ); ?> />
+		<input type="email" id="<?php echo esc_attr( $label_slug ); ?>" aria-label="<?php echo esc_attr( $label ); ?>" name="field-<?php echo esc_attr( $label_slug ); ?>[value]" class="coblocks-field coblocks-field--email" <?php echo esc_attr( $required_attr ); ?> />
 
 		<?php
 
@@ -327,7 +296,7 @@ class CoBlocks_Form {
 	 *
 	 * @return mixed Markup for the textarea field.
 	 */
-	public function render_field_textarea( $atts ) {
+	public function coblocks_render_coblocks_field_textarea_block( $atts ) {
 
 		static $textarea_count = 1;
 
@@ -341,7 +310,7 @@ class CoBlocks_Form {
 
 		?>
 
-		<textarea name="field-<?php echo esc_attr( $label_slug ); ?>[value]" id="<?php echo esc_attr( $label_slug ); ?>" class="coblocks-field coblocks-textarea" rows="20" <?php echo esc_attr( $required_attr ); ?>></textarea>
+		<textarea name="field-<?php echo esc_attr( $label_slug ); ?>[value]" aria-label="<?php echo esc_attr( $label ); ?>" id="<?php echo esc_attr( $label_slug ); ?>" class="coblocks-field coblocks-textarea" rows="20" <?php echo esc_attr( $required_attr ); ?>></textarea>
 
 		<?php
 
@@ -358,7 +327,7 @@ class CoBlocks_Form {
 	 *
 	 * @return mixed Markup for the text field.
 	 */
-	public function render_field_text( $atts ) {
+	public function coblocks_render_coblocks_field_text_block( $atts ) {
 
 		static $text_count = 1;
 
@@ -389,19 +358,9 @@ class CoBlocks_Form {
 	 *
 	 * @return mixed Markup for the date field.
 	 */
-	public function render_field_date( $atts ) {
+	public function coblocks_render_coblocks_field_date_block( $atts ) {
 
 		static $date_count = 1;
-
-		wp_enqueue_script(
-			'coblocks-datepicker',
-			CoBlocks()->asset_source( 'js' ) . 'coblocks-datepicker.js',
-			array( 'jquery', 'jquery-ui-datepicker' ),
-			COBLOCKS_VERSION,
-			true
-		);
-
-		wp_localize_jquery_ui_datepicker();
 
 		$label         = isset( $atts['label'] ) ? $atts['label'] : __( 'Date', 'coblocks' );
 		$label_slug    = $date_count > 1 ? sanitize_title( $label . '-' . $date_count ) : sanitize_title( $label );
@@ -413,7 +372,7 @@ class CoBlocks_Form {
 
 		?>
 
-		<input type="text" id="<?php echo esc_attr( $label_slug ); ?>" name="field-<?php echo esc_attr( $label_slug ); ?>[value]" class="coblocks-field coblocks-field--date" <?php echo esc_attr( $required_attr ); ?> />
+		<input type="date" id="<?php echo esc_attr( $label_slug ); ?>" name="field-<?php echo esc_attr( $label_slug ); ?>[value]" class="coblocks-field coblocks-field--date" <?php echo esc_attr( $required_attr ); ?> />
 
 		<?php
 
@@ -430,7 +389,7 @@ class CoBlocks_Form {
 	 *
 	 * @return mixed Markup for the phone field.
 	 */
-	public function render_field_phone( $atts ) {
+	public function coblocks_render_coblocks_field_phone_block( $atts ) {
 
 		static $phone_count = 1;
 
@@ -461,7 +420,7 @@ class CoBlocks_Form {
 	 *
 	 * @return mixed Markup for the radio field.
 	 */
-	public function render_field_radio( $atts ) {
+	public function coblocks_render_coblocks_field_radio_block( $atts ) {
 
 		if ( empty( $atts['options'] ) ) {
 
@@ -473,15 +432,25 @@ class CoBlocks_Form {
 
 		$the_options = array_filter( $atts['options'] );
 
-		$label      = isset( $atts['label'] ) ? $atts['label'] : __( 'Choose one', 'coblocks' );
-		$label_desc = sanitize_title( $label ) !== 'choose-one' ? sanitize_title( $label ) : 'radio';
-		$label_slug = $radio_count > 1 ? sanitize_title( $label_desc . '-' . $radio_count ) : sanitize_title( $label_desc );
+		$label         = isset( $atts['label'] ) ? $atts['label'] : __( 'Choose one', 'coblocks' );
+		$label_desc    = sanitize_title( $label ) !== 'choose-one' ? sanitize_title( $label ) : 'choose-one';
+		$label_slug    = $radio_count > 1 ? sanitize_title( $label_desc . '-' . $radio_count ) : sanitize_title( $label_desc );
+		$required_attr = ( isset( $atts['required'] ) && $atts['required'] ) ? ' required' : '';
+		$styles        = implode( ' ', (array) apply_filters( 'coblocks_render_label_color_wrapper_styles', array(), $atts ) );
+		$classes       = implode( ' ', (array) apply_filters( 'coblocks_render_label_color_wrapper_class', array( 'coblocks-label' ), $atts ) );
 
 		ob_start();
 
-		print( '<div class="coblocks-field">' );
+		$this->render_field_label( array_merge( $atts, array( 'hidden' => true ) ), $label, $radio_count );
 
-		$this->render_field_label( $atts, $label, $radio_count );
+		print( '<div class="coblocks-field"><fieldset>' );
+
+		printf(
+			'<legend class="%1$s"%2$s>%3$s</legend>',
+			esc_attr( $classes ),
+			empty( $styles ) ? '' : wp_kses_post( " style='$styles'" ),
+			esc_html( $label )
+		);
 
 		if ( isset( $atts['isInline'] ) ) {
 
@@ -489,14 +458,15 @@ class CoBlocks_Form {
 
 		}
 
-		foreach ( $the_options as $value ) {
+		foreach ( $the_options as $key => $value ) {
 
 			printf(
-				'<input id="%1$s" type="radio" name="field-%2$s[value]" value="%3$s" class="radio">
-				<label class="coblocks-radio-label" for="%1$s">%4$s</label>',
+				'<input id="%1$s" type="radio" name="field-%2$s[value]" value="%3$s" class="radio"%4$s>
+				<label class="coblocks-radio-label" for="%1$s">%5$s</label>',
 				esc_attr( $label_slug . '-' . sanitize_title( $value ) ),
 				esc_attr( $label_slug ),
 				esc_attr( $value ),
+				0 === $key ? esc_attr( $required_attr ) : '',
 				esc_html( $value )
 			);
 
@@ -508,7 +478,7 @@ class CoBlocks_Form {
 
 		}
 
-		print( '</div>' );
+		print( '</fieldset></div>' );
 
 		$radio_count++;
 
@@ -523,7 +493,7 @@ class CoBlocks_Form {
 	 *
 	 * @return mixed Markup for the select field.
 	 */
-	public function render_field_select( $atts ) {
+	public function coblocks_render_coblocks_field_select_block( $atts ) {
 
 		if ( empty( $atts['options'] ) ) {
 
@@ -572,7 +542,7 @@ class CoBlocks_Form {
 	 *
 	 * @return mixed Markup for the checkbox field.
 	 */
-	public function render_field_checkbox( $atts ) {
+	public function coblocks_render_coblocks_field_checkbox_block( $atts ) {
 
 		if ( empty( $atts['options'] ) ) {
 
@@ -586,10 +556,39 @@ class CoBlocks_Form {
 
 		$label      = isset( $atts['label'] ) ? $atts['label'] : __( 'Select', 'coblocks' );
 		$label_slug = $checkbox_count > 1 ? sanitize_title( $label . '-' . $checkbox_count ) : sanitize_title( $label );
+		$required   = ( isset( $atts['required'] ) && $atts['required'] );
+
+		if ( $required ) {
+
+			wp_enqueue_script(
+				'coblocks-checkbox-required',
+				CoBlocks()->asset_source( 'js' ) . 'coblocks-checkbox-required.js',
+				array(),
+				COBLOCKS_VERSION,
+				true
+			);
+
+		}
 
 		ob_start();
 
-		print( '<div class="coblocks-field">' );
+		printf(
+			'<div class="coblocks-field checkbox%1$s">
+				%2$s',
+			esc_attr( $required ? ' required' : '' ),
+			wp_kses_post(
+				$required ? sprintf(
+					'<div class="required-error hidden">%s</div>',
+					/**
+					* Filter the checkbox required text that displays when no checkbox is
+					* selected when the form is submitted.
+					*
+					* @param string $error_text Error text displayed to the user.
+					*/
+					apply_filters( 'coblocks_form_checkbox_required_text', __( 'Please select at least one checkbox.', 'coblocks' ) )
+				) : ''
+			)
+		);
 
 		$this->render_field_label( $atts, $label, $checkbox_count );
 
@@ -633,7 +632,7 @@ class CoBlocks_Form {
 	 *
 	 * @return mixed Markup for the website field.
 	 */
-	public function render_field_website( $atts ) {
+	public function coblocks_render_coblocks_field_website_block( $atts ) {
 
 		static $website_count = 1;
 
@@ -664,7 +663,7 @@ class CoBlocks_Form {
 	 *
 	 * @return mixed Markup for the hidden field.
 	 */
-	public function render_field_hidden( $atts ) {
+	public function coblocks_render_coblocks_field_hidden_block( $atts ) {
 
 		static $hidden_count = 1;
 
@@ -703,6 +702,8 @@ class CoBlocks_Form {
 
 		$label      = isset( $atts['label'] ) ? $atts['label'] : $field_label;
 		$label_slug = $count > 1 ? sanitize_title( $label . '-' . $count ) : sanitize_title( $label );
+		$styles     = implode( ' ', (array) apply_filters( 'coblocks_render_label_color_wrapper_styles', array(), $atts ) );
+		$classes    = implode( ' ', (array) apply_filters( 'coblocks_render_label_color_wrapper_class', array( 'coblocks-label' ), $atts ) );
 
 		/**
 		 * Filter the required text in the field label.
@@ -723,14 +724,13 @@ class CoBlocks_Form {
 		);
 
 		if ( ! isset( $atts['hidden'] ) ) {
-
 			printf(
-				'<label for="%1$s" class="coblocks-label">%2$s%3$s</label>',
-				esc_attr( $label_slug ),
-				esc_html( $label ),
+				'<label class="%1$s"%2$s>%3$s%4$s</label>',
+				esc_attr( $classes ),
+				empty( $styles ) ? '' : wp_kses_post( " style='$styles'" ),
+				wp_kses_post( $label ),
 				wp_kses( $required_label, $allowed_html )
 			);
-
 		}
 
 		?>
@@ -748,10 +748,10 @@ class CoBlocks_Form {
 	 *
 	 * @return mixed Form submit button markup.
 	 */
-	public function render_field_submit_button( $atts ) {
+	public function coblocks_render_coblocks_field_submit_button_block( $atts ) {
 
 		$btn_text             = isset( $atts['submitButtonText'] ) ? $atts['submitButtonText'] : __( 'Submit', 'coblocks' );
-		$btn_class            = isset( $atts['submitButtonClasses'] ) ? " {$atts['submitButtonClasses']}" : '';
+		$btn_class            = isset( $atts['className'] ) ? " {$atts['className']}" : '';
 		$styles               = array();
 		$recaptcha_site_key   = get_option( 'coblocks_google_recaptcha_site_key' );
 		$recaptcha_secret_key = get_option( 'coblocks_google_recaptcha_secret_key' );
@@ -769,42 +769,31 @@ class CoBlocks_Form {
 				$atts['className'],
 				$btn_class
 			);
-
 		}
 
 		if ( isset( $atts['customBackgroundButtonColor'] ) ) {
-
 			$styles[] = "background-color: {$atts['customBackgroundButtonColor']};";
-
 		}
 
 		if ( isset( $atts['customTextButtonColor'] ) ) {
-
 			$styles[] = "color: {$atts['customTextButtonColor']};";
-
 		}
 
 		ob_start();
-
 		?>
 
 		<div class="coblocks-form__submit wp-block-button">
 			<button type="submit" class="wp-block-button__link<?php echo esc_attr( $btn_class ); ?>" style="<?php echo esc_attr( implode( ' ', $styles ) ); ?>"><?php echo esc_html( $btn_text ); ?></button>
 			<?php wp_nonce_field( 'coblocks-form-submit', 'form-submit' ); ?>
 			<input type="hidden" name="action" value="coblocks-form-submit">
-			<?php
-			if ( $recaptcha_site_key && $recaptcha_secret_key ) {
-				?>
+
+			<?php if ( $recaptcha_site_key && $recaptcha_secret_key ) : ?>
 				<input type="hidden" class="g-recaptcha-token" name="g-recaptcha-token" />
-				<?php
-			}
-			?>
+			<?php endif; ?>
 		</div>
 
 		<?php
-
 		return ob_get_clean();
-
 	}
 
 	/**
@@ -816,17 +805,29 @@ class CoBlocks_Form {
 	 */
 	public function process_form_submission( $atts ) {
 
-		$form_submission = filter_input( INPUT_POST, 'action', FILTER_SANITIZE_STRING );
+		$form_submission = filter_input( INPUT_POST, 'action' );
 
-		if ( ! $form_submission || 'coblocks-form-submit' !== $form_submission ) {
+		if ( ! $form_submission ) {
 
 			return;
 
 		}
 
-		$nonce = filter_input( INPUT_POST, 'form-submit', FILTER_SANITIZE_STRING );
+		if ( 'coblocks-form-submit' !== htmlspecialchars( $form_submission ) ) {
 
-		if ( ! $nonce || ! wp_verify_nonce( $nonce, 'coblocks-form-submit' ) ) {
+			return;
+
+		}
+
+		$nonce = filter_input( INPUT_POST, 'form-submit' );
+
+		if ( ! $nonce ) {
+
+			return;
+
+		}
+
+		if ( ! wp_verify_nonce( htmlspecialchars( $nonce ), 'coblocks-form-submit' ) ) {
 
 			return;
 
@@ -835,9 +836,9 @@ class CoBlocks_Form {
 		/**
 		 * Check if the honeypot field was filled out and if so, bail.
 		 */
-		$honeypot_check = filter_input( INPUT_POST, 'coblocks-verify-email', FILTER_SANITIZE_STRING );
+		$honeypot_check = filter_input( INPUT_POST, 'coblocks-verify-email' );
 
-		if ( ! empty( $honeypot_check ) ) {
+		if ( ! empty( htmlspecialchars( $honeypot_check ) ) ) {
 
 			$this->remove_url_form_hash();
 
@@ -868,16 +869,17 @@ class CoBlocks_Form {
 
 		$post_id        = filter_input( INPUT_GET, 'post', FILTER_SANITIZE_NUMBER_INT );
 		$post_title     = get_bloginfo( 'name' ) . ( ( false === $post_id ) ? '' : sprintf( ' - %s', get_the_title( $post_id ) ) );
-		$email_field_id = isset( $_POST['email-field-id'] ) ? esc_html( $_POST['email-field-id'] ) : 'field-email';
-		$name_field_id  = isset( $_POST['name-field-id'] ) ? esc_html( $_POST['name-field-id'] ) : 'field-name';
+		$email_field_id = isset( $_POST['email-field-id'] ) ? sanitize_text_field( $_POST['email-field-id'] ) : 'field-email';
+		$name_field_id  = isset( $_POST['name-field-id'] ) ? sanitize_text_field( $_POST['name-field-id'] ) : 'field-name';
 
 		$to = isset( $atts['to'] ) ? sanitize_email( $atts['to'] ) : get_option( 'admin_email' );
 
 		unset( $_POST['form-submit'], $_POST['_wp_http_referer'], $_POST['action'], $_POST['form-hash'], $_POST['coblocks-verify-email'], $_POST['email-field-id'], $_POST['name-field-id'] );
 
-		if ( isset( $_POST['g-recaptcha-token'] ) ) {
-
-			if ( ! $this->verify_recaptcha( $_POST['g-recaptcha-token'] ) ) {
+		$recaptcha_site_key   = get_option( 'coblocks_google_recaptcha_site_key' );
+		$recaptcha_secret_key = get_option( 'coblocks_google_recaptcha_secret_key' );
+		if ( $recaptcha_site_key && $recaptcha_secret_key ) {
+			if ( ! isset( $_POST['g-recaptcha-token'] ) || ! $this->verify_recaptcha( sanitize_text_field( $_POST['g-recaptcha-token'] ) ) ) {
 
 				$this->remove_url_form_hash();
 
@@ -893,13 +895,19 @@ class CoBlocks_Form {
 
 		foreach ( $_POST as $key => $data ) {
 
-			if ( is_array( $data['value'] ) ) {
+			if ( ! is_array( $data ) ) {
 
-				$data['value'] = implode( ', ', $data['value'] );
+				continue;
 
 			}
 
-			$this->email_content .= '<li>' . sanitize_text_field( $data['label'] ) . ': ' . sanitize_text_field( $data['value'] ) . '</li>';
+			if ( is_array( $data['value'] ) ) {
+
+				$data['value'] = ( array_key_exists( 'first-name', $data['value'] ) && array_key_exists( 'last-name', $data['value'] ) ) ? $data['value']['last-name'] . ', ' . $data['value']['first-name'] : implode( ', ', $data['value'] );
+
+			}
+
+			$this->email_content .= '<li>' . wp_kses_post( $data['label'] ) . ': ' . wp_kses_post( $data['value'] ) . '</li>';
 
 		}
 
@@ -912,15 +920,21 @@ class CoBlocks_Form {
 		 * @param array   $_POST   Submitted form data.
 		 * @param integer $post_id Current post ID.
 		 */
-		$to = (string) apply_filters( 'coblocks_form_email_to', $to, $_POST, $post_id );
+		$to = sanitize_email( apply_filters( 'coblocks_form_email_to', $to, $_POST, $post_id ) );
 
+		$name_field_value  = sanitize_text_field( $_POST[ $name_field_id ]['value'] );
+		$email_field_value = sanitize_text_field( $_POST[ $email_field_id ]['value'] );
 		/**
 		 * Filter the email subject
 		 *
 		 * @param string $subject Email subject.
 		 * @param array  $_POST   Submitted form data.
 		 */
-		$subject = (string) apply_filters( 'coblocks_form_email_subject', $this->setup_email_subject( $atts, $email_field_id, $name_field_id ), $_POST );
+		$subject = (string) apply_filters(
+			'coblocks_form_email_subject',
+			$this->setup_email_subject( $atts, $name_field_value, $email_field_value ),
+			$_POST
+		);
 
 		/**
 		 * Filter the form email content.
@@ -931,7 +945,16 @@ class CoBlocks_Form {
 		 */
 		$email_content = (string) apply_filters( 'coblocks_form_email_content', $this->email_content, $_POST, $post_id );
 
-		$reply_to = isset( $_POST[ $email_field_id ]['value'] ) ? esc_html( $_POST[ $email_field_id ]['value'] ) : esc_html( get_bloginfo( 'admin_email' ) );
+		$sender_email = isset( $_POST[ $email_field_id ]['value'] ) ? sanitize_text_field( $_POST[ $email_field_id ]['value'] ) : '';
+		$sender_name  = isset( $_POST[ $name_field_id ]['value'] ) ? sanitize_text_field( $_POST[ $name_field_id ]['value'] ) : '';
+
+		$headers = array();
+
+		if ( ! empty( $sender_email ) ) {
+
+			$headers[] = empty( $sender_name ) ? "Reply-To: {$sender_email}" : "Reply-To: {$sender_name} <{$sender_email}>";
+
+		}
 
 		/**
 		 * Filter the form email headers.
@@ -942,9 +965,7 @@ class CoBlocks_Form {
 		 */
 		$email_headers = (array) apply_filters(
 			'coblocks_form_email_headers',
-			array(
-				"Reply-To: {$reply_to}",
-			),
+			$headers,
 			$_POST,
 			$post_id
 		);
@@ -974,11 +995,11 @@ class CoBlocks_Form {
 	 *       [name] will be replaced with the value of field-name etc.
 	 *
 	 * @param  array  $atts           Block attributes array.
-	 * @param  string $email_field_id Email field ID.
-	 * @param  string $name_field_id  Nane field ID.
+	 * @param  string $name_field_value Name field value.
+	 * @param  string $email_field_value Email field value.
 	 * @return string Email subject.
 	 */
-	private function setup_email_subject( $atts, $email_field_id, $name_field_id ) {
+	private function setup_email_subject( $atts, $name_field_value, $email_field_value ) {
 
 		$subject = isset( $atts['subject'] ) ? sanitize_text_field( $atts['subject'] ) : self::default_subject();
 
@@ -988,17 +1009,13 @@ class CoBlocks_Form {
 
 			array_walk(
 				$matches[1],
-				function( $match, $key ) use ( $matches, &$subject, &$email_field_id, &$name_field_id ) {
+				function( $match, $key ) use ( $matches, &$subject, &$name_field_value, &$email_field_value ) {
 					$slug_match = strtolower( str_replace( ' ', '', $match ) );
 
-					// phpcs:disable WordPress.Security.NonceVerification.Missing
 					if ( __( 'name', 'coblocks' ) === $slug_match ) {
 
-						if ( isset( $_POST[ $name_field_id ]['value'] ) ) {
-
-							$name_field_value = is_array( $_POST[ $name_field_id ]['value'] ) ? sanitize_text_field( implode( ' ', $_POST[ $name_field_id ]['value'] ) ) : sanitize_text_field( $_POST[ $name_field_id ]['value'] );
-							$value            = empty( $name_field_value ) ? $matches[0][ $key ] : $name_field_value;
-
+						if ( isset( $name_field_value ) ) {
+							$value = empty( $name_field_value ) ? $matches[0][ $key ] : $name_field_value;
 						} else {
 
 							$value = $matches[0][ $key ];
@@ -1006,7 +1023,7 @@ class CoBlocks_Form {
 						}
 					} elseif ( __( 'email', 'coblocks' ) === $slug_match ) {
 
-						$value = isset( $_POST[ $email_field_id ]['value'] ) ? sanitize_text_field( $_POST[ $email_field_id ]['value'] ) : $matches[0][ $key ];
+						$value = isset( $email_field_value ) ? $email_field_value : $matches[0][ $key ];
 
 					}
 
@@ -1042,14 +1059,12 @@ class CoBlocks_Form {
 	/**
 	 * Display the form success data
 	 *
-	 * @return mixed Markup for a preview of the submitted data
+	 * @param  array $atts Block attributes array.
+	 * @return mixed Success Text followed by the submitted form data.
 	 */
-	public function success_message() {
+	public function success_message( $atts ) {
 
-		/**
-		 * Filter the sent notice above the success message.
-		 */
-		$sent_notice = (string) apply_filters( 'coblocks_form_sent_notice', __( 'Your message was sent:', 'coblocks' ) );
+		$sent_notice = ( isset( $atts['successText'] ) && ! empty( $atts['successText'] ) ) ? $atts['successText'] : $this->default_success_text();
 
 		/**
 		 * Filter the success message after a form submission
@@ -1061,7 +1076,7 @@ class CoBlocks_Form {
 		$success_message = (string) apply_filters(
 			'coblocks_form_success_message',
 			sprintf(
-				'<div class="coblocks-form__submitted">%s %s</div>',
+				'<div class="coblocks-form__submitted">%1$s %2$s</div>',
 				wp_kses_post( $sent_notice ),
 				wp_kses_post( $this->email_content )
 			),

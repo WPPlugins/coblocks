@@ -12,7 +12,7 @@
  *
  * @return string Returns the block content.
  */
-function coblocks_render_posts_block( $attributes ) {
+function coblocks_render_coblocks_posts_block( $attributes ) {
 
 	global $post;
 
@@ -22,12 +22,14 @@ function coblocks_render_posts_block( $attributes ) {
 		'order'            => $attributes['order'],
 		'orderby'          => $attributes['orderBy'],
 		'suppress_filters' => false,
-		'post__not_in'     => array( $post->ID ),
+		'post__not_in'     => ! is_null( $post ) ? array( $post->ID ) : array(),
 	);
 
 	if ( isset( $attributes['categories'] ) ) {
 
-		$args['category'] = $attributes['categories'];
+		$key = ( isset( $attributes['categoryRelation'] ) && 'and' === $attributes['categoryRelation'] ) ? 'category__and' : 'category__in';
+
+		$args[ $key ] = array_column( $attributes['categories'], 'id' );
 
 	}
 
@@ -88,6 +90,7 @@ function coblocks_render_posts_block( $attributes ) {
 function coblocks_posts( $posts, $attributes ) {
 	$class_name  = array();
 	$class       = array( 'wp-block-coblocks-posts__inner' );
+	$styles      = array();
 	$block_style = strpos( $attributes['className'], 'is-style-stacked' ) !== false ? 'stacked' : 'horizontal';
 
 	array_push( $class_name, 'wp-block-coblocks-posts' );
@@ -104,10 +107,6 @@ function coblocks_posts( $posts, $attributes ) {
 		array_push( $class, 'has-columns has-' . $attributes['columns'] . '-columns has-responsive-columns' );
 	}
 
-	if ( isset( $attributes['columns'] ) && isset( $attributes['gutter'] ) ) {
-		array_push( $class, 'has-' . $attributes['gutter'] . '-gutter' );
-	}
-
 	if ( isset( $attributes['listPosition'] ) && 'right' === $attributes['listPosition'] && 'horizontal' === $block_style ) {
 		array_push( $class, 'has-image-right' );
 	}
@@ -120,10 +119,23 @@ function coblocks_posts( $posts, $attributes ) {
 		array_push( $class, 'has-' . $attributes['imageStyle'] . '-image' );
 	}
 
+	/**
+	 * This logic allows for conditional presence of style attribute when custom styles are present.
+	 */
+	$styles               = apply_filters( 'coblocks_render_wrapper_styles', $styles, $attributes );
+	$block_content_format = '<div class="%1$s"><div class="%2$s"%3$s>';
+	if ( ! empty( $styles ) ) {
+		$style_attribute      = ' style="' . esc_attr( implode( ' ', $styles ) ) . '"';
+		$block_content_format = '<div class="%1$s"><div class="%2$s" style="%3$s">';
+	} else {
+		$style_attribute = '';
+	}
+
 	$block_content = sprintf(
-		'<div class="%1$s"><div class="%2$s">',
+		$block_content_format,
 		esc_attr( implode( ' ', $class_name ) ),
-		esc_attr( implode( ' ', $class ) )
+		esc_attr( implode( ' ', apply_filters( 'coblocks_render_wrapper_class', $class, $attributes ) ) ),
+		$style_attribute
 	);
 
 	$list_items_markup = '';
@@ -307,25 +319,30 @@ function coblocks_get_rss_post_info( $posts ) {
 }
 
 /**
- * Registers the `posts` block on server.
+ * Handles outdated versions of the `coblocks/posts` block by converting
+ * attribute `categories` from a numeric string to an array with key `id`.
+ *
+ * This is done to accommodate the changes introduced in https://github.com/WordPress/gutenberg/pull/20781 that sought to
+ * add support for multiple categories to the block. However, given that this
+ * block is dynamic, the usual provisions for block migration are insufficient,
+ * as they only act when a block is loaded in the editor.
+ *
+ * Remove when and if the bottom client-side deprecation for this block is removed.
+ *
+ * @param array $block A single parsed block object.
+ *
+ * @return array The migrated block object.
  */
-function coblocks_register_posts_block() {
-	// Return early if this function does not exist.
-	if ( ! function_exists( 'register_block_type' ) ) {
-		return;
+function coblocks_posts_migrate_categories( $block ) {
+	if (
+		'coblocks/posts' === $block['blockName'] &&
+		! empty( $block['attrs']['categories'] ) &&
+		is_string( $block['attrs']['categories'] )
+	) {
+		$block['attrs']['categories'] = array(
+			array( 'id' => absint( $block['attrs']['categories'] ) ),
+		);
 	}
-
-	// Load attributes from block.json.
-	ob_start();
-	include COBLOCKS_PLUGIN_DIR . 'src/blocks/posts/block.json';
-	$metadata = json_decode( ob_get_clean(), true );
-
-	register_block_type(
-		'coblocks/posts',
-		array(
-			'attributes'      => $metadata['attributes'],
-			'render_callback' => 'coblocks_render_posts_block',
-		)
-	);
+	return $block;
 }
-add_action( 'init', 'coblocks_register_posts_block' );
+add_filter( 'render_block_data', 'coblocks_posts_migrate_categories' );

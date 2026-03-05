@@ -56,10 +56,6 @@
 			"type": "number",
 			"default": 2
 		},
-		"gutter": {
-			"type": "string",
-			"default": "medium"
-		},
 		"order": {
 			"type": "string",
 			"default": "desc"
@@ -69,7 +65,24 @@
 			"default": "date"
 		},
 		"categories": {
-			"type": "string"
+			"type": "array",
+			"items": {
+				"type": "object"
+			}
+		},
+		"categoryRelation": {
+			"type": "string",
+			"default": "or"
 		}
-	}
+	},
+	"supports": {
+		"gutter": {
+			"default": "medium"
+		}
+	},
+	"title": "Posts",
+	"textdomain": "coblocks",
+	"description": "Display posts or an RSS feed as stacked or horizontal cards.",
+	"editorScript": ["coblocks-11"],
+	"render": "index.php"
 }
